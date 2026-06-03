@@ -82,3 +82,61 @@ export const getPayloadStatus = async (uuid) => {
         throw error;
     }
 };
+
+/**
+ * Creates an XRPL Payment payload.
+ * 
+ * Difference from SignIn:
+ * A SignIn payload has a TransactionType of "SignIn" and moves zero funds. 
+ * A Payment payload has a TransactionType of "Payment" and actively moves funds.
+ * 
+ * Why no smart contracts?
+ * The XRP Ledger handles payments, decentralized exchanges, and tokens natively.
+ * You don't need to deploy a smart contract to move money or create tokens; 
+ * you simply submit a standard JSON transaction to the network.
+ * 
+ * Drops Conversion:
+ * The XRPL does not understand decimals. 1 XRP is internally represented as 1,000,000 "drops".
+ * You must convert XRP to drops (and format it as a String) before sending it.
+ */
+export const createPaymentPayload = async (amountInXrp, destinationAddress) => {
+    const apiKey = process.env.XAMAN_API_KEY;
+    const apiSecret = process.env.XAMAN_API_SECRET;
+
+    if (!apiKey || !apiSecret) {
+        throw new Error('Xaman API credentials are missing in the environment variables.');
+    }
+
+    // Convert XRP to drops (Example: 5 XRP * 1,000,000 = "5000000"). Must be a string.
+    const amountInDrops = (amountInXrp * 1000000).toString();
+
+    try {
+        const response = await fetch(`${XAMAN_API_URL}/payload`, {
+            method: 'POST',
+            headers: {
+                'Content-Type': 'application/json',
+                Accept: 'application/json',
+                'X-API-Key': apiKey,
+                'X-API-Secret': apiSecret,
+            },
+            body: JSON.stringify({
+                txjson: {
+                    TransactionType: 'Payment',
+                    Destination: destinationAddress,
+                    Amount: amountInDrops,
+                },
+            }),
+        });
+
+        if (!response.ok) {
+            const errorData = await response.json();
+            throw new Error(errorData.error?.message || 'Failed to create Payment payload');
+        }
+
+        const data = await response.json();
+        return data;
+    } catch (error) {
+        console.error('Error in Xaman Service [createPaymentPayload]:', error.message);
+        throw error;
+    }
+};

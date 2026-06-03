@@ -40,8 +40,50 @@ export const checkWalletStatus = async (uuid) => {
     }
 };
 
-export const mockCreatePayment = async (productId, amount) => {
-    // Simulated API call
-    console.log(`Creating payment for product ${productId} amount ${amount}`);
-    return { success: true, paymentId: 'mock-12345' };
+/**
+ * Initiates an XRPL Payment by requesting a Payment payload from the backend.
+ */
+export const createPaymentRequest = async (productName, amount) => {
+    try {
+        const response = await fetch(`${API_URL}/payment/create`, {
+            method: 'POST',
+            headers: {
+                'Content-Type': 'application/json',
+            },
+            body: JSON.stringify({ productName, amount })
+        });
+        
+        if (!response.ok) {
+            throw new Error(`HTTP error! status: ${response.status}`);
+        }
+        
+        const data = await response.json();
+        return data;
+    } catch (error) {
+        console.error("Error creating payment request:", error);
+        throw error;
+    }
+};
+
+/**
+ * Checks the status of an active Payment payload to see if the user approved the XRPL transaction.
+ * 
+ * @param {string} uuid The unique ID of the payment 
+ * @param {number} amount Passed here to simulate the backend doing distribution calculations 
+ *                        since we aren't using a real database to look up the order.
+ */
+export const verifyPaymentRequest = async (uuid, amount = 0) => {
+    try {
+        const response = await fetch(`${API_URL}/payment/verify/${uuid}?amount=${amount}`);
+        
+        if (!response.ok) {
+            throw new Error(`HTTP error! status: ${response.status}`);
+        }
+        
+        const data = await response.json();
+        return data;
+    } catch (error) {
+        console.error("Error verifying payment:", error);
+        throw error;
+    }
 };

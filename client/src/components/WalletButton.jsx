@@ -1,24 +1,19 @@
 import { useState, useEffect } from 'react';
 import { initiateWalletLogin, checkWalletStatus } from '../services/api';
+import { useWallet } from '../context/WalletContext';
 
 /**
- * Wallet Login Flow (Frontend with Polling):
+ * Wallet Login Flow (Frontend with Polling & Persistence):
  * 1. User clicks the "Connect Wallet" button.
  * 2. Backend generates a Xaman SignIn payload -> Returns QR Code URL and UUID.
  * 3. Frontend displays the QR Code for the user to scan.
  * 4. Frontend automatically begins "polling" the backend every 2 seconds.
- * 
- * Why polling?
- * Because the user interaction happens on their mobile device inside the 
- * Xaman app, the browser doesn't naturally know when they have finished. 
- * We have to repeatedly check (poll) the server: "Are they done yet?"
- * 
- * What happens after user approves:
- * - The poll receives `{ signed: true, walletAddress: '...' }`
- * - Polling abruptly stops to save network resources.
- * - The user's wallet address is set into React state as our user's identity!
+ * 5. Upon success, context saves it to `localStorage` representing a formal session!
  */
 function WalletButton() {
+    // Access our global Wallet Context
+    const { walletAddress, isConnected, connectWallet, disconnectWallet } = useWallet();
+
     const [isLoading, setIsLoading] = useState(false);
     const [error, setError] = useState(null);
     
@@ -26,28 +21,24 @@ function WalletButton() {
     const [qrUrl, setQrUrl] = useState(null);
     const [nextUrl, setNextUrl] = useState(null);
     const [uuid, setUuid] = useState(null);
-    
-    // Final Authenticated Identity
-    const [walletAddress, setWalletAddress] = useState(null);
 
     // Polling Effect
     useEffect(() => {
         let intervalId;
 
-        // If we have a payload uuid but NO logged-in address yet, let's poll!
-        if (uuid && !walletAddress) {
+        // If we have a payload uuid but the user is NOT logged in yet, let's poll!
+        if (uuid && !isConnected) {
             intervalId = setInterval(async () => {
                 try {
                     const statusResult = await checkWalletStatus(uuid);
                     if (statusResult.success) {
                         if (statusResult.signed) {
-                            // User successfully logged in!
-                            setWalletAddress(statusResult.walletAddress);
+                            // User successfully logged in! Fire Context method.
+                            connectWallet(statusResult.walletAddress);
                             setQrUrl(null); // Hide QR Code
                             setUuid(null);  // Stop Polling
                             clearInterval(intervalId);
                         } else if (statusResult.message === 'User rejected the sign in request') {
-                            // User deliberately rejected it
                             setError("Login request was rejected.");
                             setQrUrl(null);
                             setUuid(null);
@@ -60,22 +51,19 @@ function WalletButton() {
             }, 2000); // Check every 2 seconds
         }
 
-        // Cleanup interval automatically when component unmounts or state changes
         return () => {
             if (intervalId) clearInterval(intervalId);
         };
-    }, [uuid, walletAddress]);
+    }, [uuid, isConnected, connectWallet]);
 
     const handleConnect = async () => {
         setIsLoading(true);
         setError(null);
 
         try {
-            // Initiate login request
             const result = await initiateWalletLogin();
 
             if (result && result.success && result.payload?.uuid) {
-                // Store the payload details to display QR and start the polling!
                 setQrUrl(result.payload.qrUrl);
                 setNextUrl(result.payload.nextUrl);
                 setUuid(result.payload.uuid);
@@ -97,13 +85,19 @@ function WalletButton() {
     };
 
     // Case 1: User is Logged In
-    if (walletAddress) {
+    if (isConnected && walletAddress) {
         return (
-            <div style={{ textAlign: 'right' }}>
-                <div style={{ fontSize: '0.85rem', color: '#666' }}>Connected Wallet:</div>
-                <div style={{ fontWeight: 'bold', color: '#28a745' }}>
-                    {walletAddress.substring(0, 8)}...{walletAddress.slice(-4)}
+            <div style={{ display: 'flex', flexDirection: 'column', alignItems: 'flex-end' }}>
+                <div style={{ fontSize: '0.85rem', color: '#666' }}>Connected:</div>
+                <div style={{ fontWeight: 'bold', color: '#28a745', marginBottom: '8px' }}>
+                    {walletAddress.substring(0, 4)}...{walletAddress.slice(-4)}
                 </div>
+                <button 
+                    onClick={disconnectWallet}
+                    style={{ background: '#dc3545', color: '#fff', border: 'none', padding: '6px 12px', borderRadius: '6px', cursor: 'pointer', fontSize: '0.85rem' }}
+                >
+                    Disconnect
+                </button>
             </div>
         );
     }
